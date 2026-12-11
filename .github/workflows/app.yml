@@ -242,6 +242,49 @@ jobs:
           rm -rf .vasak-ci
           exit $estado
 
+      # ── Las versiones de Tauri (npm y crate) van en la misma minor ───────
+      #
+      # El CLI de Tauri, al compilar, rechaza una aplicación cuyas mitades de
+      # un paquete —la de npm y la del crate— estén en minors distintas
+      # («Found version mismatched Tauri packages», tauri#13993): las dos se
+      # publican juntas y la de JS no sirve sin la de Rust de su misma minor.
+      # Pero ese corte **no se ve acá**: este flujo no corre `tauri build` —eso
+      # pide medio escritorio instalado—, así que el desalineo sólo muerde al
+      # final, en `makepkg`, cuando la receta compila. Ya rompió y se arregló a
+      # mano en seis aplicaciones. Este paso hace explícito en el CI lo mismo
+      # que el CLI haría, para que el desalineo aparezca en el PR y no en la ISO.
+      #
+      # Sólo en las aplicaciones Tauri: pide `src-tauri/` además de
+      # `package.json`, así que las bibliotecas y los plugins —que compilan con
+      # `cargo` y no con `tauri build`— ni traen el script. A diferencia de los
+      # otros guardias de este flujo, éste **corta de entrada**: no es una
+      # comprobación nueva que haya que ir encendiendo repositorio por
+      # repositorio, sino la que el CLI ya hace: corta exactamente donde `tauri
+      # build` cortaría, y un barrido del taller mostró que las únicas que hoy
+      # no pasan son las que de todas formas no compilan.
+      #
+      # Trae su propia copia de los scripts —y la borra— igual que el guardia de
+      # las bibliotecas y por lo mismo: `.vasak-ci-tauri` queda dentro del árbol
+      # del repositorio revisado y el paso de lint corre `biome check .`.
+      - name: Traer los scripts compartidos (Tauri)
+        if: hashFiles('package.json') != '' && hashFiles('src-tauri/**') != ''
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: Vasak-OS/.github
+          persist-credentials: false
+          # `main` por lo mismo que arriba: el flujo se llama con `@main`, así
+          # que el script viaja con él y no clavado a un commit viejo.
+          ref: main
+          path: .vasak-ci-tauri
+
+      - name: Las versiones de Tauri (npm/crate) coinciden
+        if: hashFiles('package.json') != '' && hashFiles('src-tauri/**') != ''
+        run: |
+          estado=0
+          python3 .vasak-ci-tauri/scripts/tauri_version_guard.py || estado=$?
+          rm -rf .vasak-ci-tauri
+          exit $estado
+
       - name: Lint
         if: hashFiles('biome.json') != ''
         run: bunx --bun biome check .
