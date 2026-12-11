@@ -63,7 +63,7 @@ preguntó, y quien pregunta se identifica por el ejecutable detrás de su pid.
 
 ## Contra qué **no** protege todavía
 
-Cuatro cosas, abiertas y numeradas.
+Cinco cosas, abiertas y numeradas.
 
 **Capturar la pantalla sin pasar por el portal.** El diálogo pregunta, pero un
 cliente de Wayland no está obligado a usar el portal: puede hablarle al
@@ -85,6 +85,17 @@ tanda necesita una semana de diario primero.
 **El arranque no está firmado.** Hoy se instala con Secure Boot desactivado, lo
 que deja fuera del alcance las manipulaciones previas al arranque.
 ([archiso#6](https://github.com/Vasak-OS/archiso/issues/6))
+
+**El secreto por aplicación del portal, contra un proceso del mismo usuario.** El
+backend del portal Secret de `vasak-keyring` le da a cada aplicación una clave
+propia, e identifica a quien la pide por el ejecutable detrás de su pid, como el
+resto del sistema. Un proceso del mismo usuario puede falsificar esa identidad
+—`LD_PRELOAD` sobre el binario real del portal, la carrera por el nombre del bus
+si el portal está caído, el override de su propia unidad de systemd— e impersonar
+al portal para pedir la clave de otra aplicación. Hoy lo contiene AppArmor, que le
+niega el socket del llavero a los AppImage —el adversario común—; el residuo es un
+proceso no-AppImage que la persona corrió a mano.
+([vasak-keyring#78](https://github.com/Vasak-OS/vasak-keyring/issues/78))
 
 ## Lo que este modelo deja explícitamente afuera
 
