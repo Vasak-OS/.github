@@ -95,7 +95,26 @@ si el portal está caído, el override de su propia unidad de systemd— e imper
 al portal para pedir la clave de otra aplicación. Hoy lo contiene AppArmor, que le
 niega el socket del llavero a los AppImage —el adversario común—; el residuo es un
 proceso no-AppImage que la persona corrió a mano.
-([vasak-keyring#78](https://github.com/Vasak-OS/vasak-keyring/issues/78))
+
+Se evaluó cerrar ese residuo con una **etiqueta de AppArmor**: correr el portal
+bajo un perfil propio y verificar su etiqueta por `SO_PEERSEC`. No alcanza, y se
+midió en una VM:
+
+- Un proceso del mismo usuario **sí puede ponerse esa etiqueta**: `aa-exec` no es
+  `setuid` y asumir un perfil ya cargado es una restricción, que el núcleo
+  permite sin privilegios.
+- Atar un perfil al binario **no limpia el entorno** (`AT_SECURE` no se setea en
+  el attachment desde un proceso sin confinar, ni en `complain` ni en `enforce`),
+  así que `LD_PRELOAD` sobre el binario real del portal sigue inyectando con la
+  etiqueta puesta.
+
+Sólo un perfil que **confine** al portal en `enforce` —negar mapear ejecutable
+fuera de los directorios de sistema y negarle re-ejecutarse— cerraría la
+inyección, al precio de arriesgar romper el portal, y entonces la verificación en
+el llavero sobraría. Así que este residuo se acepta como parte de «la persona que
+decide mal»: la identificación por ejecutable se mantiene como mejor esfuerzo, no
+peor que la del resto del sistema.
+([vasak-keyring#78](https://github.com/Vasak-OS/vasak-keyring/issues/78), cerrado)
 
 ## Lo que este modelo deja explícitamente afuera
 
