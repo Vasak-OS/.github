@@ -90,6 +90,17 @@ def write_conf(directory, depends):
     return ruta
 
 
+def write_json(directory, name, content):
+    ruta = os.path.join(directory, name)
+    with open(ruta, "w", encoding="utf-8") as handle:
+        json.dump(content, handle)
+    return ruta
+
+
+def deb_conf(depends):
+    return {"bundle": {"linux": {"deb": {"depends": depends}}}}
+
+
 class ParseDeclaredDepends(unittest.TestCase):
     """Normalización de `bundle.linux.deb.depends` a un conjunto de nombres."""
 
@@ -120,6 +131,43 @@ class ParseDeclaredDepends(unittest.TestCase):
             ruta = os.path.join(tmp, "tauri.conf.json")
             with open(ruta, "w", encoding="utf-8") as handle:
                 json.dump({"bundle": {}}, handle)
+            self.assertEqual(check.parse_declared_depends(ruta), set())
+
+    def test_depends_null_devuelve_conjunto_vacio_sin_explotar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = write_json(
+                tmp,
+                "tauri.conf.json",
+                {"bundle": {"linux": {"deb": {"depends": None}}}},
+            )
+            self.assertEqual(check.parse_declared_depends(ruta), set())
+
+    def test_secciones_null_devuelven_conjunto_vacio_sin_explotar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = write_json(tmp, "tauri.conf.json", {"bundle": {"linux": None}})
+            self.assertEqual(check.parse_declared_depends(ruta), set())
+
+    def test_la_config_de_linux_pisa_a_la_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = write_json(tmp, "tauri.conf.json", deb_conf(["libbase"]))
+            write_json(tmp, "tauri.linux.conf.json", deb_conf(["libonly-linux"]))
+            self.assertEqual(check.parse_declared_depends(ruta), {"libonly-linux"})
+            self.assertEqual(check.load_declared_depends(ruta), ["libonly-linux"])
+
+    def test_config_de_linux_sin_depends_deja_ganar_a_la_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = write_json(tmp, "tauri.conf.json", deb_conf(["libbase"]))
+            write_json(
+                tmp,
+                "tauri.linux.conf.json",
+                {"bundle": {"linux": {"deb": {}}}},
+            )
+            self.assertEqual(check.parse_declared_depends(ruta), {"libbase"})
+
+    def test_config_de_linux_con_depends_null_reemplaza_con_vacio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = write_json(tmp, "tauri.conf.json", deb_conf(["libbase"]))
+            write_json(tmp, "tauri.linux.conf.json", deb_conf(None))
             self.assertEqual(check.parse_declared_depends(ruta), set())
 
 

@@ -127,31 +127,66 @@ def compare_depends(declared, needed_sonames, soname_to_package):
 # ── I/O: leer el tauri.conf.json ────────────────────────────────────────────
 
 
-def parse_declared_depends(tauri_conf_path):
-    """Nombres de paquete de `bundle.linux.deb.depends`, normalizados.
+def _read_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
 
-    Cada entrada de `depends` puede traer una restricción de versión
+
+def _deb_section(conf):
+    """El dict `bundle.linux.deb` de una config, o `{}` si no está.
+
+    Cada tramo tolera `null` (`... or {}`): una config con `"linux": null` es
+    válida para Tauri y no debe hacer explotar al guardia."""
+    return ((conf.get("bundle") or {}).get("linux") or {}).get("deb") or {}
+
+
+def load_declared_depends(tauri_conf_path):
+    """La lista **cruda** de `bundle.linux.deb.depends` efectiva.
+
+    La configuración de Linux (`tauri.linux.conf.json`, al lado de la base)
+    **pisa** a la base, igual que hace Tauri al compilar —y que
+    `release_version.bundled_version` ya replica para la versión—: si la de
+    Linux declara `depends` (aunque sea `null`), gana; si no, manda la base.
+
+    `depends` ausente o en `null` se trata como lista vacía: Tauri lo acepta
+    (el campo es opcional) y un `.deb` sin dependencias declaradas no está roto.
+    """
+    depends = _deb_section(_read_json(tauri_conf_path)).get("depends")
+    linux_path = os.path.join(
+        os.path.dirname(os.path.abspath(tauri_conf_path)),
+        "tauri.linux.conf.json",
+    )
+    if os.path.isfile(linux_path):
+        linux_deb = _deb_section(_read_json(linux_path))
+        if "depends" in linux_deb:
+            depends = linux_deb.get("depends")
+    return list(depends or [])
+
+
+def normalize_depends(raw_depends):
+    """Lista cruda de `depends` → conjunto plano de nombres de paquete.
+
+    Cada entrada puede traer una restricción de versión
     (`libgtk-3-0t64 (>= 3.24)`), alternativas (`libsoup2.4-1 | libsoup-3.0-0`) o
     un calificador de arquitectura (`libfoo:any`). Se parte en alternativas, se
-    saca el `(...)` y el `:arch`, y se junta todo en un conjunto plano de
-    nombres: para la comparación alcanza con «está declarado o no».
+    saca el `(...)` y el `:arch`, y se junta todo en un conjunto plano: para la
+    comparación alcanza con «está declarado o no». Tratar las alternativas como
+    declaradas es a propósito —lenient hacia no inventar una falta que cortaría
+    un release válido—; hoy ninguna receta del taller usa `|`.
     """
-    with open(tauri_conf_path, encoding="utf-8") as handle:
-        conf = json.load(handle)
-    depends = (
-        conf.get("bundle", {})
-        .get("linux", {})
-        .get("deb", {})
-        .get("depends", [])
-    )
     names = set()
-    for entry in depends:
+    for entry in raw_depends:
         for alternative in str(entry).split("|"):
             name = re.sub(r"\(.*?\)", "", alternative).strip()
             name = name.split(":")[0].strip()
             if name:
                 names.add(name)
     return names
+
+
+def parse_declared_depends(tauri_conf_path):
+    """Nombres de paquete declarados, normalizados (I/O + normalización)."""
+    return normalize_depends(load_declared_depends(tauri_conf_path))
 
 
 # ── I/O: leer el ELF y mapear sonames a paquetes ────────────────────────────
@@ -365,10 +400,18 @@ def main(argv=None):
         )
 
     if not missing:
-        print(
-            "Las dependencias .deb declaradas cubren todo lo que el binario "
-            "enlaza."
-        )
+        if divergence.unmapped:
+            # Hubo sonames sin paquete: no se puede afirmar que no falta nada,
+            # sólo que no falta nada entre los que sí se mapearon.
+            print(
+                "No falta ningún paquete entre los que se pudieron mapear "
+                "(ver el aviso de sonames sin paquete, arriba)."
+            )
+        else:
+            print(
+                "Las dependencias .deb declaradas cubren todo lo que el "
+                "binario enlaza."
+            )
         return 0
 
     # La falta: un `.so` enlazado sin su paquete declarado. El `.deb` instalaría
