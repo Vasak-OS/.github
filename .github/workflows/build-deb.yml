@@ -194,6 +194,48 @@ jobs:
           echo "deb=$deb" >> "$GITHUB_OUTPUT"
           ls -lh "$deb"
 
+      # ── Las deps .deb declaradas coinciden con lo que el binario enlaza ────
+      #
+      # `bundle.linux.deb.depends` de `tauri.conf.json` se mantiene a mano, y a
+      # mano se desacopla de lo que el binario de verdad enlaza. De menos (un
+      # `.so` enlazado sin su paquete declarado) el `.deb` instala sin esa
+      # biblioteca y la aplicación se rompe en destino; de más, arrastra una
+      # dependencia que no hace falta. El skill `system-deps` ya lo revisa a
+      # mano; este paso lo hace automático.
+      #
+      # Va **acá** y no en `app.yml` a propósito: este chequeo necesita el ELF
+      # de release, y `app.yml` corre por PR pero no compila el binario (sólo
+      # `cargo` para pruebas y cobertura). Acá el ELF que empaqueta `tauri
+      # build` ya existe —sin un build de más— y el runner es Debian, con `dpkg`
+      # para mapear cada *soname* a su paquete. El ELF de cargo trae los mismos
+      # `NEEDED` que el que se empaqueta: Tauri no reenlaza, lo envuelve.
+      #
+      # Corre antes de colgar el `.deb` del release y **corta ante una falta**:
+      # si el trabajo `build` falla, `publish` (que lo necesita) no corre y el
+      # `.deb` roto no se publica. La sobra sólo avisa —hoy las veinte
+      # aplicaciones divergen por ahí y limpiarlas es trabajo aparte—.
+      #
+      # Trae su propia copia de los scripts y la borra, igual que los guardias
+      # de `app.yml`, y de `main` por el mismo motivo: con `@main` se llama este
+      # mismo flujo, así que el script viaja con él.
+      - name: Traer los scripts compartidos (deps .deb)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: Vasak-OS/.github
+          persist-credentials: false
+          ref: main
+          path: .vasak-ci-deps
+
+      - name: Las deps .deb coinciden con lo que enlaza el binario
+        run: |
+          # El binario de release ya está; el script lo busca solo en
+          # `src-tauri/target/release`. El código de salida se conserva a mano
+          # porque el `rm` lo pisaría.
+          estado=0
+          python3 .vasak-ci-deps/scripts/deb_depends_check.py || estado=$?
+          rm -rf .vasak-ci-deps
+          exit $estado
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: deb
