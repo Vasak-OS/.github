@@ -1248,13 +1248,32 @@ jobs:
           # archinstall en Python (hoy sólo `vasak-installer`) no corren pruebas
           # en el CI, así que no se miden, igual que los `.vue`. Sonar los sigue
           # analizando (bugs y smells); sólo deja de exigirles cobertura.
+          #
+          # Y la capa que habla con el teléfono por adb en `vasak-connect`,
+          # `icon_extract.rs`, por lo mismo que los `commands.rs`. Empuja el
+          # extractor de íconos al aparato y corre `app_process`, le pasa los
+          # paquetes por stdin y baja los PNG que produce: el `push`, el `pull` y
+          # el proceso en el teléfono no los mueve ninguna prueba sin un teléfono
+          # enchufado y su servidor adb, que en CI no hay. La lógica que sí se
+          # puede probar —dónde se cachea, qué paquetes faltan, el saneo de las
+          # rutas, recoger los PNG bajados— está extraída en `icons.rs` y tiene
+          # pruebas. `**/icon_extract.rs` atrapa sólo ese archivo.
+          #
+          # Aparte de la cobertura, `sonar.exclusions` saca del análisis entero
+          # `**/daemon/android/**`: el extractor de íconos de `vasak-connect` que
+          # corre en el teléfono (`IconExtractor.java` y `build.sh`, con su dex
+          # versionado al lado). Es código device-side en otro lenguaje, no parte
+          # del daemon de Rust; Sonar lo tomaría por un proyecto Java suelto —la
+          # ruta que no coincide con el paquete, `System.out`— sin que eso diga
+          # nada del servicio. Igual que `src-tauri/gen/**`, que tampoco es
+          # código del taller a revisar.
           args: >
             -Dsonar.organization=vasakos
             -Dsonar.projectKey=Vasak-OS_${{ github.event.repository.name }}
-            -Dsonar.exclusions=**/node_modules/**,**/target/**,**/dist/**,**/coverage/**,src-tauri/gen/**,**/tests/**,**/*.test.*,**/*.spec.*
+            -Dsonar.exclusions=**/node_modules/**,**/target/**,**/dist/**,**/coverage/**,src-tauri/gen/**,**/tests/**,**/*.test.*,**/*.spec.*,**/daemon/android/**
             -Dsonar.test.inclusions=**/tests/**,**/test/**,**/pruebas/**,**/*.test.*,**/*.spec.*,**/tests.rs,**/*_test.rs
             -Dsonar.test.exclusions=**/node_modules/**,**/target/**,**/dist/**
-            -Dsonar.coverage.exclusions=**/*.vue,**/commands.rs,**/commands/*.rs,**/pam_*/src/lib.rs,**/clipboard/watcher.rs,**/clipboard/source.rs,**/clipboard/globals.rs,**/windows_apps/clipboard.rs,**/windows_apps/control_center.rs,**/windows_apps/shell_layer.rs,**/windows_apps/anchored_applet.rs,**/windows_apps/assistant.rs,**/src-tauri/src/assistant.rs,**/channel/mod.rs,**/channel/identity.rs,**/channel/transport.rs,**/src-tauri/src/main.rs,**/src-tauri/src/lib.rs,**/src-tauri/src/instancia_unica.rs,**/src-tauri/src/lock/mod.rs,**/src-tauri/src/desbloqueo.rs,**/src-tauri/src/dialog.rs,**/activate.rs,**/tray/sni_watcher.rs,**/eventloops.rs,**/menu_watcher.rs,**/dbus_pool.rs,**/gtk_utils.rs,**/src-tauri/src/session_lock.rs,**/src-tauri/src/connect.rs,**/windows_apps/panel.rs,**/windows_apps/desktop.rs,**/windows_apps/connect.rs,**/windows_apps/applications/session_popup.rs,**/screen_time/health.rs,**/applets/bluetooth.rs,**/applets/connect.rs,**/applets/network.rs,**/applets/notifications.rs,**/applets/tray.rs,**/applets/music.rs,**/audio_native.rs,**/monitor_manager.rs,**/dbus_service.rs,**/window_manager/wayfire_ipc.rs,**/src-tauri/src/notifications.rs,**/applets/manager.rs,**/applets/keyboard_leds.rs,**/plugin/**/*.py
+            -Dsonar.coverage.exclusions=**/*.vue,**/commands.rs,**/commands/*.rs,**/pam_*/src/lib.rs,**/clipboard/watcher.rs,**/clipboard/source.rs,**/clipboard/globals.rs,**/windows_apps/clipboard.rs,**/windows_apps/control_center.rs,**/windows_apps/shell_layer.rs,**/windows_apps/anchored_applet.rs,**/windows_apps/assistant.rs,**/src-tauri/src/assistant.rs,**/channel/mod.rs,**/channel/identity.rs,**/channel/transport.rs,**/src-tauri/src/main.rs,**/src-tauri/src/lib.rs,**/src-tauri/src/instancia_unica.rs,**/src-tauri/src/lock/mod.rs,**/src-tauri/src/desbloqueo.rs,**/src-tauri/src/dialog.rs,**/activate.rs,**/tray/sni_watcher.rs,**/eventloops.rs,**/menu_watcher.rs,**/dbus_pool.rs,**/gtk_utils.rs,**/src-tauri/src/session_lock.rs,**/src-tauri/src/connect.rs,**/windows_apps/panel.rs,**/windows_apps/desktop.rs,**/windows_apps/connect.rs,**/windows_apps/applications/session_popup.rs,**/screen_time/health.rs,**/applets/bluetooth.rs,**/applets/connect.rs,**/applets/network.rs,**/applets/notifications.rs,**/applets/tray.rs,**/applets/music.rs,**/audio_native.rs,**/monitor_manager.rs,**/dbus_service.rs,**/window_manager/wayfire_ipc.rs,**/src-tauri/src/notifications.rs,**/applets/manager.rs,**/applets/keyboard_leds.rs,**/plugin/**/*.py,**/icon_extract.rs
             -Dsonar.cpd.exclusions=**/tests.rs,**/*_test.rs,**/*_tests.rs
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             ${{ steps.cobertura_rust.outputs.propiedad }}
