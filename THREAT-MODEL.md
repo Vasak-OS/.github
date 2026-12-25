@@ -122,10 +122,14 @@ de excepción de AppArmor keyed sólo por la ruta del ejecutable, para toda la
 máquina, mientras que la política de permisos es por-uid. Una edición de hardware
 de un usuario recomputa ese perfil desde su propia política y pisa el que otro
 usuario tenía para la misma ruta: el perfil efectivo de un binario lo determina el
-último que editó su política, no quien lo ejecuta. Es un residuo de confinamiento
-entre usuarios de la misma máquina, no de datos; el guard de `vasak-permissions#130`
-cierra el caso en que el conjunto de grants no cambia, no el de una edición que sí
-lo cambia.
+último que editó su política, no quien lo ejecuta. Es un residuo de confinamiento entre usuarios de la misma máquina que además
+expone credenciales: cuando un usuario concede `Credentials` a un ejecutable, el
+perfil global de esa ruta pierde las negaciones de credenciales, y entonces otro
+usuario que corra ese mismo binario queda con acceso a sus propias credenciales
+sin haberlo concedido. No saltea DAC —el proceso corre con el uid dueño y sólo
+alcanza lo que ese uid ya podía leer—; lo que falta es la negación de AppArmor
+que ese usuario esperaba. El guard de `vasak-permissions#130` cierra el caso en
+que el conjunto de grants no cambia, no el de una edición que sí lo cambia.
 ([vasak-permissions#131](https://github.com/Vasak-OS/vasak-permissions/issues/131))
 
 ## Lo que este modelo deja explícitamente afuera
