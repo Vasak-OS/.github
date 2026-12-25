@@ -63,7 +63,7 @@ preguntó, y quien pregunta se identifica por el ejecutable detrás de su pid.
 
 ## Contra qué **no** protege todavía
 
-Cinco cosas, abiertas y numeradas.
+Seis cosas, abiertas y numeradas.
 
 **Capturar la pantalla sin pasar por el portal.** El diálogo pregunta, pero un
 cliente de Wayland no está obligado a usar el portal: puede hablarle al
@@ -115,6 +115,18 @@ el llavero sobraría. Así que este residuo se acepta como parte de «la persona
 decide mal»: la identificación por ejecutable se mantiene como mejor esfuerzo, no
 peor que la del resto del sistema.
 ([vasak-keyring#78](https://github.com/Vasak-OS/vasak-keyring/issues/78), cerrado)
+
+**El perfil de excepción de AppArmor es por máquina, no por usuario.** Cuando
+alguien concede una excepción de hardware, `vasak-permissions` escribe un perfil
+de excepción de AppArmor keyed sólo por la ruta del ejecutable, para toda la
+máquina, mientras que la política de permisos es por-uid. Una edición de hardware
+de un usuario recomputa ese perfil desde su propia política y pisa el que otro
+usuario tenía para la misma ruta: el perfil efectivo de un binario lo determina el
+último que editó su política, no quien lo ejecuta. Es un residuo de confinamiento
+entre usuarios de la misma máquina, no de datos; el guard de `vasak-permissions#130`
+cierra el caso en que el conjunto de grants no cambia, no el de una edición que sí
+lo cambia.
+([vasak-permissions#131](https://github.com/Vasak-OS/vasak-permissions/issues/131))
 
 ## Lo que este modelo deja explícitamente afuera
 
