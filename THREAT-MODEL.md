@@ -119,17 +119,57 @@ peor que la del resto del sistema.
 **El perfil de excepción de AppArmor es por máquina, no por usuario.** Cuando
 alguien concede una excepción de hardware, `vasak-permissions` escribe un perfil
 de excepción de AppArmor keyed sólo por la ruta del ejecutable, para toda la
-máquina, mientras que la política de permisos es por-uid. Una edición de hardware
-de un usuario recomputa ese perfil desde su propia política y pisa el que otro
-usuario tenía para la misma ruta: el perfil efectivo de un binario lo determina el
-último que editó su política, no quien lo ejecuta. Es un residuo de confinamiento entre usuarios de la misma máquina que además
-expone credenciales: cuando un usuario concede `Credentials` a un ejecutable, el
-perfil global de esa ruta pierde las negaciones de credenciales, y entonces otro
-usuario que corra ese mismo binario queda con acceso a sus propias credenciales
-sin haberlo concedido. No saltea DAC —el proceso corre con el uid dueño y sólo
-alcanza lo que ese uid ya podía leer—; lo que falta es la negación de AppArmor
-que ese usuario esperaba. El guard de `vasak-permissions#130` cierra el caso en
-que el conjunto de grants no cambia, no el de una edición que sí lo cambia.
+máquina, mientras que la política de permisos es por-uid. La razón es del propio
+AppArmor: engancha el perfil al ejecutable por su ruta en `exec()`, sin ninguna
+dimensión por uid, así que un único archivo gobierna a todos los usuarios que
+corren esa ruta y no hay forma de que el núcleo aplique uno distinto según quién
+la ejecute.
+
+El fix de [`vasak-permissions#137`](https://github.com/Vasak-OS/vasak-permissions/pull/137)
+—que cierra el issue `vasak-permissions#131`— cerró el caso de la **pisada**:
+antes, una edición de hardware de un usuario recomputaba ese perfil desde su sola
+política y borraba los grants que otro usuario tenía para la misma ruta. Ahora el
+perfil se recomputa como la **unión** de lo concedido por todos los uid con
+política para esa ruta, así que la edición de uno ya no destruye la excepción de
+otro —siempre que las políticas de los demás uid se puedan leer—: un `<uid>.json`
+ilegible se saltea y su grant queda fuera de la unión (fail-closed, el perfil
+queda más restrictivo, nunca concede de más), así que la edición de otro usuario
+podría aplicar una unión sin esa excepción y retirarla.
+
+Queda, sin embargo, un **residuo de confinamiento entre usuarios de la misma
+máquina**: al ser la unión, el perfil global combina los grants de todos los uid y
+puede quedar **más permisivo que la política de cualquier usuario por separado** —si
+uno concede la cámara y otro el micrófono, el perfil levanta las dos, aunque ninguno
+concedió ambas—. Si un usuario concede `Credentials` —o la cámara— a un ejecutable,
+el perfil de esa ruta levanta esas negaciones para todos, y entonces otro usuario que
+corra el mismo binario queda sin la negación de AppArmor que esperaba. No saltea
+DAC —el proceso corre con el uid dueño y sólo alcanza lo que ese uid ya podía
+leer—; lo que falta es esa negación. La decisión real por-uid la sigue tomando la
+política del demonio al momento del pedido (el diálogo que pregunta y lo que se
+guarda por uid); el perfil de AppArmor es sólo el backstop de los AppImage, no el
+árbitro por usuario. Cerrar el residuo del todo exigiría un mecanismo de
+confinamiento que distinga uid sobre una misma ruta, que AppArmor no ofrece.
+
+Dos matices de la unión que conviene tener presentes:
+
+- **Cuenta cualquier grant guardado, no sólo el de Configuración.** La unión mira
+  la política por-uid, donde un «Permitir» del diálogo del agente (consentimiento
+  ordinario, sin polkit) se guarda igual que una edición de Configuración (con
+  polkit). Así, el consentimiento ordinario de un usuario a un ejecutable puede
+  terminar en el perfil compartido cuando *otro* usuario dispara una reconciliación
+  para esa ruta. Es una extensión de lo que ya pasaba —en la base, el propio
+  consentimiento del editor ya entraba a su perfil—; la unión lo extiende a los
+  demás uid. El demonio todavía no distingue un consentimiento que autorice la
+  excepción compartida de uno que valga sólo para el chequeo por-uid.
+- **Un «Denegar» no quita el grant de otro.** Como contracara de no pisar: si un
+  usuario deniega un recurso para una ruta, su edición ya no borra el grant que
+  otro usuario concedió; el perfil compartido conserva la unión. Para terminar la
+  excepción compartida hay que retirar el último grant que la sostiene y que el
+  demonio reconcilie esa ruta con éxito.
+
+El refinamiento —marcar la procedencia de cada grant y unir sólo los autorizados
+para la excepción compartida— queda como trabajo futuro, sin reabrir la decisión
+de la unión.
 ([vasak-permissions#131](https://github.com/Vasak-OS/vasak-permissions/issues/131))
 
 ## Lo que este modelo deja explícitamente afuera
