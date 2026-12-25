@@ -125,16 +125,23 @@ dimensión por uid, así que un único archivo gobierna a todos los usuarios que
 corren esa ruta y no hay forma de que el núcleo aplique uno distinto según quién
 la ejecute.
 
-`vasak-permissions#131` cerró el caso de la **pisada**: antes, una edición de
-hardware de un usuario recomputaba ese perfil desde su sola política y borraba los
-grants que otro usuario tenía para la misma ruta. Ahora el perfil se recomputa
-como la **unión** de lo concedido por todos los uid con política para esa ruta, así
-que la edición de uno ya no destruye la excepción de otro.
+El fix de [`vasak-permissions#137`](https://github.com/Vasak-OS/vasak-permissions/pull/137)
+—que cierra el issue `vasak-permissions#131`— cerró el caso de la **pisada**:
+antes, una edición de hardware de un usuario recomputaba ese perfil desde su sola
+política y borraba los grants que otro usuario tenía para la misma ruta. Ahora el
+perfil se recomputa como la **unión** de lo concedido por todos los uid con
+política para esa ruta, así que la edición de uno ya no destruye la excepción de
+otro —siempre que las políticas de los demás uid se puedan leer—: un `<uid>.json`
+ilegible se saltea y su grant queda fuera de la unión (fail-closed, el perfil
+queda más restrictivo, nunca concede de más), así que la edición de otro usuario
+podría aplicar una unión sin esa excepción y retirarla.
 
 Queda, sin embargo, un **residuo de confinamiento entre usuarios de la misma
-máquina**: al ser la unión, el perfil global es tan permisivo como el uid más
-permisivo. Si un usuario concede `Credentials` —o la cámara— a un ejecutable, el
-perfil de esa ruta levanta esas negaciones para todos, y entonces otro usuario que
+máquina**: al ser la unión, el perfil global combina los grants de todos los uid y
+puede quedar **más permisivo que la política de cualquier usuario por separado** —si
+uno concede la cámara y otro el micrófono, el perfil levanta las dos, aunque ninguno
+concedió ambas—. Si un usuario concede `Credentials` —o la cámara— a un ejecutable,
+el perfil de esa ruta levanta esas negaciones para todos, y entonces otro usuario que
 corra el mismo binario queda sin la negación de AppArmor que esperaba. No saltea
 DAC —el proceso corre con el uid dueño y sólo alcanza lo que ese uid ya podía
 leer—; lo que falta es esa negación. La decisión real por-uid la sigue tomando la
